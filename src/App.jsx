@@ -1,121 +1,82 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import Header from './components/Header'
 import WeatherHero from './components/WeatherHero'
-import WeatherCard from './components/WeatherCard'
-import Footer from './components/Footer'
-import WeatherChart from './components/Day/WeatherChart'
 import WeatherCards from './components/WeatherCards'
-
-import { getCoordinates, getCurrentWeather, getForecast } from "./api/weather";
+import WeatherChart from './components/Day/WeatherChart'
 import WeeklyForecast from './components/Day/WeeklyForecast'
-import { Container } from './styles/Main.styled'
 import MoreInfo from './components/Day/MoreInfo'
 import News from './components/News'
 import SignUpModal from './components/Modal/SignUpModal'
+import Footer from './components/Footer'
+import { getCoordinates, getCurrentWeather, getForecast } from './api/weather'
+import { Container } from './styles/Main.styled'
+
+const DEF_CITIES = ['Kyiv', 'Paris', 'Berlin']
 
 function App() {
-  const [city, setCity] = useState("");
-  const [weatherList, setWeatherList] = useState([]);
+  const [city, setCity] = useState('')
+  const [weatherList, setWeatherList] = useState([])
   const [weatherChart, setWeatherChart] = useState(null)
   const [cityInfo, setCityInfo] = useState(null)
   const [weeklyForecast, setWeeklyForecast] = useState(null)
+  const [openModal, setOpenModal] = useState(false)
 
-  const [openModal, setOpenModal] = useState(false);
+  const loadForecast = useCallback(async (cityName) => {
+    const coords = await getCoordinates(cityName)
+    return getForecast(coords.lat, coords.lon)
+  }, [])
 
-  const DEF_CITIES = ["Kyiv", "Paris", "Berlin"];
-
-  async function loadWeatherByCity(cityName) {
-    const current = await getCurrentWeather(cityName);
-    const forecast = await loadForecast(cityName);
+  const loadWeatherByCity = useCallback(async (cityName) => {
+    const [current, forecast] = await Promise.all([
+      getCurrentWeather(cityName),
+      loadForecast(cityName),
+    ])
 
     return {
       name: current.name,
       sys: current.sys,
       main: current.main,
       timezone: current.timezone,
-      forecast: forecast
-    };
-  }
+      forecast,
+    }
+  }, [loadForecast])
 
-  async function loadForecast(city) {
-    const coords = await getCoordinates(city);
-    const forecast = await getForecast(coords.lat, coords.lon)
-
-    return forecast;
-  }
+  // Загрузка городов по умолчанию
+  useEffect(() => {
+    if (city) return
+    Promise.all(DEF_CITIES.map(loadWeatherByCity)).then(setWeatherList)
+  }, [])
 
   useEffect(() => {
-    if (city) return;
+    if (!city) return
+    loadWeatherByCity(city).then((data) => setWeatherList([data]))
+  }, [city, loadWeatherByCity])
 
-    async function loadDefaults() {
-      const data = await Promise.all(
-        DEF_CITIES.map((c) => loadWeatherByCity(c))
-      );
+  const handleRefresh = useCallback(async (cityName) => {
+    const updatedData = await loadWeatherByCity(cityName)
+    setWeatherList((prev) =>
+      prev.map((card) => (card.name === cityName ? updatedData : card))
+    )
+  }, [loadWeatherByCity])
 
-      setWeatherList(data);
-    }
-
-    loadDefaults();
-  }, []);
-
-  useEffect(() => {
-    if (!city) return;
-
-    async function loadCity() {
-      const data = await loadWeatherByCity(city);
-      setWeatherList([data]);
-    }
-
-    loadCity();
-  }, [city]);
-
-  const showHourlyForecast = (forecast) => {
-    setWeatherChart(forecast)
-  }
-
-  const showCityInfo = (data) => {
-    setCityInfo(data)
-  }
-
-  const showWeeklyForecast = (data) => {
-    setWeeklyForecast(data)
-  }
-
-  const handleDelete = (cityName) => {
-    setWeatherList(prev =>
-      prev.filter(card => card.name !== cityName)
-    );
-  };
-
-  const handleRefresh = async (cityName) => {
-    const updatedData = await loadWeatherByCity(cityName);
-
-    setWeatherList(prev =>
-      prev.map(card =>
-        card.name === cityName
-          ? updatedData
-          : card
-      )
-    );
-  };
+  const handleDelete = useCallback((cityName) => {
+    setWeatherList((prev) => prev.filter((card) => card.name !== cityName))
+  }, [])
 
   return (
     <>
       <Header setOpenModal={setOpenModal} />
 
-      {openModal && (
-        <SignUpModal onClose={() => setOpenModal(false)} />
-      )}
+      {openModal && <SignUpModal onClose={() => setOpenModal(false)} />}
 
       <WeatherHero setCity={setCity} />
 
       <Container>
-
         <WeatherCards
           weatherList={weatherList}
-          showHourlyForecast={showHourlyForecast}
-          showCityInfo={showCityInfo}
-          showWeeklyForecast={showWeeklyForecast}
+          showHourlyForecast={setWeatherChart}
+          showCityInfo={setCityInfo}
+          showWeeklyForecast={setWeeklyForecast}
           onDelete={handleDelete}
           onRefresh={handleRefresh}
         />
@@ -125,7 +86,6 @@ function App() {
         {weeklyForecast && <WeeklyForecast data={weeklyForecast} />}
 
         <News />
-
       </Container>
 
       <Footer />

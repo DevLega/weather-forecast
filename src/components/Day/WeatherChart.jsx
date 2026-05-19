@@ -72,8 +72,8 @@ export default function WeatherChart({ forecast }) {
         }
       },
       y: {
-        min: 5,
-        max: 27,
+        min: Math.floor(Math.min(...temps)) - 2,
+        max: Math.ceil(Math.max(...temps)) + 2,
         ticks: {
           padding: 10,
           stepSize: 5,
