@@ -41,7 +41,6 @@ function App() {
     }
   }, [loadForecast])
 
-  // Загрузка городов по умолчанию
   useEffect(() => {
     if (city) return
     Promise.all(DEF_CITIES.map(loadWeatherByCity)).then(setWeatherList)
